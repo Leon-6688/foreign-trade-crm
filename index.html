@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>外贸客户管理系统 · Foreign Trade CRM</title>
+<style>
+  /* ===== 样式：先看懂布局，再改颜色 ===== */
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#f4f6f9; color:#1f2937; }
+  header { background:#0f3b5f; color:#fff; padding:18px 24px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:6px 0 0; opacity:.85; font-size:13px; }
+  main { max-width:1180px; margin:0 auto; padding:20px 16px 48px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:#fff; border-radius:12px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .card b { font-size:26px; display:block; }
+  .card span { color:#6b7280; font-size:13px; }
+  .card.warn b { color:#dc2626; }
+  .panel { background:#fff; border-radius:12px; padding:18px; box-shadow:0 1px 4px rgba(0,0,0,.06); margin-bottom:16px; }
+  .panel h2 { margin:0 0 14px; font-size:17px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+  label { display:flex; flex-direction:column; gap:5px; font-size:13px; color:#374151; flex:1 1 150px; }
+  input, select, textarea { padding:9px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; width:100%; }
+  textarea { min-height:64px; resize:vertical; }
+  button { border:0; border-radius:8px; padding:10px 16px; cursor:pointer; font-size:14px; }
+  .primary { background:#f97316; color:#fff; font-weight:700; }
+  .ghost { background:#eef2f7; color:#1f2937; }
+  .danger { background:#fee2e2; color:#b91c1c; padding:6px 10px; }
+  .small { padding:6px 10px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid #e5e7eb; vertical-align:top; }
+  th { color:#6b7280; font-weight:600; background:#f9fafb; }
+  .tag { display:inline-block; padding:2px 9px; border-radius:999px; background:#e0f2fe; color:#075985; font-size:12px; }
+  .overdue { color:#dc2626; font-weight:700; }
+  .muted { color:#6b7280; font-size:13px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .toolbar input, .toolbar select { flex:1 1 180px; }
+  @media (max-width:720px){ table{font-size:13px} th:nth-child(4),td:nth-child(4){display:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌍 外贸客户管理系统</h1>
+  <p>客户 · 跟进 · 报价，一页管清。数据保存在你自己的浏览器里，不上传服务器。</p>
+</header>
+
+<main>
+  <!-- 数据概览 -->
+  <section class="cards">
+    <div class="card"><b id="statCustomers">0</b><span>客户总数</span></div>
+    <div class="card"><b id="statFollowing">0</b><span>跟进中</span></div>
+    <div class="card warn"><b id="statOverdue">0</b><span>已逾期未跟进</span></div>
+    <div class="card"><b id="statQuotes">0</b><span>报价记录</span></div>
+  </section>
+
+  <!-- 新增客户 -->
+  <section class="panel">
+    <h2>➕ 新增客户</h2>
+    <form id="customerForm" class="row">
+      <label>公司名称 *<input name="company" required placeholder="例如：ABC Trading"></label>
+      <label>国家 / 城市<input name="country" placeholder="例如：沙特 · 利雅得"></label>
+      <label>联系人<input name="contact" placeholder="姓名"></label>
+      <label>WhatsApp / 邮箱<input name="channel" placeholder="+966… 或邮箱"></label>
+      <label>主营产品 / 品牌<input name="products" placeholder="例如：锂电工具 / INGCO"></label>
+      <label>状态
+        <select name="status">
+          <option>新开发</option><option>已联系</option><option>跟进中</option>
+          <option>已报价</option><option>谈判中</option><option>已成交</option><option>暂停</option>
+        </select>
+      </label>
+      <label>下次跟进日期<input name="nextFollow" type="date"></label>
+      <label style="flex:2 1 260px">备注<textarea name="note" placeholder="背调要点、对方需求、注意事项…"></textarea></label>
+      <button class="primary" type="submit">保存客户</button>
+    </form>
+  </section>
+
+  <!-- 客户列表 -->
+  <section class="panel">
+    <h2>👥 客户列表</h2>
+    <div class="toolbar">
+      <input id="search" placeholder="🔍 搜公司、国家、联系人、产品…">
+      <select id="statusFilter">
+        <option value="">全部状态</option><option>新开发</option><option>已联系</option>
+        <option>跟进中</option><option>已报价</option><option>谈判中</option>
+        <option>已成交</option><option>暂停</option>
+      </select>
+      <button class="ghost" id="exportBtn" type="button">⬇ 导出备份 JSON</button>
+      <label class="ghost" style="flex:0 1 auto;padding:10px 16px;border-radius:8px;cursor:pointer">
+        ⬆ 导入备份<input id="importFile" type="file" accept=".json" hidden>
+      </label>
+    </div>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>公司</th><th>国家 / 联系人</th><th>状态</th><th>主营 / 备注</th><th>下次跟进</th><th>操作</th></tr></thead>
+      <tbody id="customerBody"></tbody>
+    </table>
+    </div>
+    <p class="muted" id="emptyTip">还没有客户，先在上面新增一家。</p>
+  </section>
+
+  <!-- 跟进记录 -->
+  <section class="panel">
+    <h2>🗓️ 跟进记录</h2>
+    <form id="followForm" class="row">
+      <label>客户<select name="customerId" id="followCustomer" required></select></label>
+      <label>跟进日期<input name="date" type="date" required></label>
+      <label>下次跟进<input name="nextDate" type="date"></label>
+      <label style="flex:2 1 280px">这次聊了什么 *<input name="content" required placeholder="例如：对方已读目录，等他选品类"></label>
+      <button class="primary" type="submit">记一条</button>
+    </form>
+    <table style="margin-top:14px">
+      <thead><tr><th>日期</th><th>客户</th><th>内容</th><th>下次</th><th></th></tr></thead>
+      <tbody id="followBody"></tbody>
+    </table>
+  </section>
+
+  <!-- 报价记录 -->
+  <section class="panel">
+    <h2>💰 报价记录</h2>
+    <form id="quoteForm" class="row">
+      <label>客户<select name="customerId" id="quoteCustomer" required></select></label>
+      <label>产品 *<input name="product" required placeholder="例如：8寸无刷锂电锯 两电一充"></label>
+      <label>数量<input name="qty" type="number" min="1" placeholder="100"></label>
+      <label>单价<input name="price" type="number" step="0.01" min="0" placeholder="0.00"></label>
+      <label>币种
+        <select name="currency"><option>USD</option><option>CNY</option><option>SAR</option><option>AED</option><option>EUR</option></select>
+      </label>
+      <label>贸易条款
+        <select name="term"><option>EXW</option><option>FOB</option><option>CIF</option><option>DDP</option><option>DDU</option></select>
+      </label>
+      <label>报价日期<input name="date" type="date"></label>
+      <button class="primary" type="submit">保存报价</button>
+    </form>
+    <table style="margin-top:14px">
+      <thead><tr><th>日期</th><th>客户</th><th>产品</th><th>数量 × 单价</th><th>总价</th><th>条款</th><th></th></tr></thead>
+      <tbody id="quoteBody"></tbody>
+    </table>
+    <p class="muted">提醒：报价前核对成本、利润率、运费和税费；给同一客户的价格不要前后矛盾。</p>
+  </section>
+</main>
+
+<script>
+/* ===== 数据层：全部存在浏览器 localStorage，刷新不丢 ===== */
+const KEY = "foreign-trade-crm-v1";
+let db = JSON.parse(localStorage.getItem(KEY) || '{"customers":[],"follows":[],"quotes":[]}');
+const $ = id => document.getElementById(id);
+const today = () => new Date().toISOString().slice(0,10);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function save(){ localStorage.setItem(KEY, JSON.stringify(db)); render(); }
+function customerName(id){ const c = db.customers.find(x => x.id === id); return c ? c.company : "（已删除客户）"; }
+
+/* ===== 渲染：数据变了就重画列表和统计 ===== */
+function render(){
+  const q = $("search").value.trim().toLowerCase();
+  const st = $("statusFilter").value;
+  const list = db.customers.filter(c =>
+    (!st || c.status === st) &&
+    (!q || [c.company,c.country,c.contact,c.products].join(" ").toLowerCase().includes(q))
+  );
+  $("customerBody").innerHTML = list.map(c => `
+    <tr>
+      <td><b>${esc(c.company)}</b><br><span class="muted">${esc(c.channel)}</span></td>
+      <td>${esc(c.country)}<br><span class="muted">${esc(c.contact)}</span></td>
+      <td><span class="tag">${esc(c.status)}</span></td>
+      <td>${esc(c.products)}<br><span class="muted">${esc(c.note)}</span></td>
+      <td class="${c.nextFollow && c.nextFollow < today() ? "overdue" : ""}">${esc(c.nextFollow || "—")}${c.nextFollow && c.nextFollow < today() ? " ⚠️逾期" : ""}</td>
+      <td><button class="danger" onclick="removeCustomer('${c.id}')">删除</button></td>
+    </tr>`).join("");
+  $("emptyTip").style.display = db.customers.length ? "none" : "block";
+
+  const options = db.customers.map(c => `<option value="${c.id}">${esc(c.company)}</option>`).join("");
+  $("followCustomer").innerHTML = options;
+  $("quoteCustomer").innerHTML = options;
+
+  $("followBody").innerHTML = [...db.follows].sort((a,b)=>b.date.localeCompare(a.date)).map(f => `
+    <tr><td>${esc(f.date)}</td><td>${esc(customerName(f.customerId))}</td><td>${esc(f.content)}</td>
+    <td>${esc(f.nextDate || "—")}</td>
+    <td><button class="danger" onclick="removeItem('follows','${f.id}')">删除</button></td></tr>`).join("");
+
+  $("quoteBody").innerHTML = [...db.quotes].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).map(x => `
+    <tr><td>${esc(x.date || "—")}</td><td>${esc(customerName(x.customerId))}</td><td>${esc(x.product)}</td>
+    <td>${esc(x.qty || "—")} × ${esc(x.price || "—")} ${esc(x.currency)}</td>
+    <td><b>${x.qty && x.price ? (x.qty * x.price).toFixed(2) + " " + esc(x.currency) : "—"}</b></td>
+    <td>${esc(x.term)}</td>
+    <td><button class="danger" onclick="removeItem('quotes','${x.id}')">删除</button></td></tr>`).join("");
+
+  $("statCustomers").textContent = db.customers.length;
+  $("statFollowing").textContent = db.customers.filter(c => ["跟进中","已报价","谈判中"].includes(c.status)).length;
+  $("statOverdue").textContent = db.customers.filter(c => c.nextFollow && c.nextFollow < today()).length;
+  $("statQuotes").textContent = db.quotes.length;
+}
+
+/* ===== 新增：表单提交 -> 存进 db -> save() ===== */
+function formData(form){ return Object.fromEntries(new FormData(form).entries()); }
+$("customerForm").addEventListener("submit", e => {
+  e.preventDefault();
+  db.customers.push({ id: Date.now().toString(), ...formData(e.target) });
+  e.target.reset(); save();
+});
+$("followForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = { id: Date.now().toString(), ...formData(e.target) };
+  db.follows.push(f);
+  const c = db.customers.find(x => x.id === f.customerId);
+  if (c && f.nextDate) c.nextFollow = f.nextDate;   // 跟进后自动更新下次日期
+  e.target.reset(); e.target.date.value = today(); save();
+});
+$("quoteForm").addEventListener("submit", e => {
+  e.preventDefault();
+  db.quotes.push({ id: Date.now().toString(), ...formData(e.target) });
+  e.target.reset(); e.target.date.value = today(); save();
+});
+
+/* ===== 删除 / 搜索 / 备份 ===== */
+function removeCustomer(id){
+  if (!confirm("确定删除这家客户？它的跟进和报价记录也会一起删。")) return;
+  db.customers = db.customers.filter(c => c.id !== id);
+  db.follows = db.follows.filter(f => f.customerId !== id);
+  db.quotes = db.quotes.filter(x => x.customerId !== id);
+  save();
+}
+function removeItem(kind, id){ db[kind] = db[kind].filter(x => x.id !== id); save(); }
+$("search").addEventListener("input", render);
+$("statusFilter").addEventListener("change", render);
+$("exportBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], {type:"application/json"}));
+  a.download = "crm-backup-" + today() + ".json"; a.click();
+});
+$("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file) return;
+  db = JSON.parse(await file.text()); save(); alert("导入成功");
+});
+
+/* 首次打开给一家示例客户，方便看懂怎么用（可直接删） */
+if (!localStorage.getItem(KEY)) {
+  db.customers.push({ id:"demo1", company:"示例客户 ABC Trading（可删）", country:"沙特 · 利雅得",
+    contact:"Ahmed", channel:"+966 5x xxx xxxx", products:"锂电工具", status:"跟进中",
+    nextFollow: today(), note:"这是一条示例，录入真实客户前先删掉它" });
+  localStorage.setItem(KEY, JSON.stringify(db));
+}
+document.querySelector('#followForm [name=date]').value = today();
+document.querySelector('#quoteForm [name=date]').value = today();
+render();
+</script>
+</body>
+</html>
